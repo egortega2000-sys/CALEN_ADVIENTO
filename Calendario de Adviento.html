@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendario de Adviento</title>
+<style>
+:root{--bg1:#0f3d2e;--bg2:#071f17;--red:#c8102e;--gold:#f5c542;--cream:#fff8e7;--ink:#2b1a12}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--cream);font-family:Georgia,"Times New Roman",serif;
+background:radial-gradient(circle at 50% 0,var(--bg1),var(--bg2) 70%);background-color:var(--bg2)}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:20px 14px 40px}
+h1{text-align:center;font-size:clamp(1.8rem,6vw,2.8rem);margin:10px 0 4px;color:var(--gold);text-shadow:0 2px 8px #0008}
+.sub{text-align:center;margin:0 0 14px;opacity:.9}
+.tools{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:16px;font-size:.95rem}
+.tools label{cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:12px}
+.door{aspect-ratio:1;border:2px solid var(--gold);border-radius:12px;cursor:pointer;position:relative;
+background:linear-gradient(135deg,var(--red),#8f0b20);color:var(--cream);font:700 1.7rem Georgia,serif;
+display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px #0006;transition:transform .2s}
+.door:hover:not(.locked){transform:translateY(-3px) rotate(-1deg)}
+.door::after{content:"";position:absolute;inset:6px;border:1px dashed #f5c54299;border-radius:8px}
+.door.locked{filter:grayscale(.7) brightness(.6);cursor:not-allowed}
+.door.open{background:var(--cream);color:var(--ink)}
+.door.open span.em{font-size:2.2rem}
+.door small{position:absolute;top:6px;left:9px;font-size:.8rem}
+#modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:5;padding:16px}
+#modal.show{display:flex}
+.card{background:var(--cream);color:var(--ink);border-radius:16px;max-width:460px;width:100%;overflow:hidden;
+max-height:92vh;overflow-y:auto;border:4px solid var(--gold);animation:pop .35s ease}
+@keyframes pop{from{transform:scale(.6) rotate(-4deg);opacity:0}to{transform:none;opacity:1}}
+.pic{display:flex;align-items:center;justify-content:center;font-size:6rem;min-height:120px;
+background:linear-gradient(160deg,#1c6b4d,#0f3d2e)}
+.pic img,.pic video{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain}
+.pic.clickable{cursor:pointer}
+.body{padding:16px 20px 20px;text-align:center}
+.body h2{margin:0 0 8px;color:var(--red)}
+.body p{margin:0 0 14px;line-height:1.5;font-size:1.05rem}
+.body p.hint{font-size:.85rem;opacity:.7;margin:-6px 0 12px}
+button{font:inherit;padding:8px 14px;border-radius:999px;border:0;cursor:pointer;background:var(--red);color:var(--cream)}
+button.alt{background:#e8dcc0;color:var(--ink)}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <h1>🎄 Calendario de Adviento 🎄</h1>
+  <p class="sub">Abre una puerta cada día hasta Navidad</p>
+  <div class="tools">
+    <label><input type="checkbox" id="test" checked> Modo prueba (abrir cualquier día)</label>
+    <button class="alt" id="reset">Reiniciar</button>
+    <button class="alt" id="music">🔇 Música</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<div id="modal"><div class="card">
+  <div class="pic" id="pic"></div>
+  <div class="body">
+    <h2 id="title"></h2>
+    <p id="msg"></p>
+    <p class="hint" id="hint"></p>
+    <button id="close">Cerrar</button>
+  </div>
+</div></div>
+
+<script>
+/* ==========================================================
+   SECCIÓN PARA PERSONALIZAR (IMÁGENES, GIFS/VIDEOS y MENSAJES)
+   - img  : foto del día. Ejemplo: img:"./imagenes/dia1.jpg"
+   - gif  : GIF o video (.mp4) que sale al tocar la foto.
+            Si no hay, déjalo vacío: gif:""
+   - emoji: se muestra si no hay foto
+   - msg  : mensaje del día
+   ========================================================== */
+const days = [
+ {img:"./imagenes/dia1.jpg", gif:"./imagenes/video1.mp4", emoji:"🎅", msg:"¡Comienza la magia! Hoy regálate una sonrisa, ya tienes calendario, xD aunque sea virtual."},
+ {img:"./imagenes/dia2.jpg", gif:"", emoji:"⛄", msg:"Un abrazo es el mejor abrigo de invierno. Pero nada supera los chismes que nos lanzamos con cafecitos y como abrimos nuestros corazones."},
+ {img:"./imagenes/dia3.png", gif:"", emoji:"🎁", msg:"La Julieta te desea felicidad, espera que su exclavo humano deje de estar siendo ABUSIVO."},
+ {img:"./imagenes/dia4.png", gif:"", emoji:"🕯️", msg:"Enciende una luz de esperanza para alguien, si pudiste con el ABUSIVO este puedes con todo."},
+ {img:"./imagenes/dia5.png", gif:"", emoji:"🍪", msg:"Por esos dias en los que jugamos como niños, haciendole bullying al ABUSIVO del alucin."},
+ {img:"./imagenes/dia6.png", gif:"", emoji:"🦌", msg:"Los dulces recuerdos que quedan nadie los borra, como todas esas veces que ese ABUSIVO queria lanzarle el carro a los ancianitos."},
+ {img:"./imagenes/dia7.png", gif:"", emoji:"🔔", msg:"Que suenen las campanas de la alegría, antes de que el GRINCHO se robe la navidad y la plantita de GRACE"},
+ {img:"./imagenes/dia8.png", gif:"", emoji:"🌟", msg:"Brilla: con ese brillo unico que nadie apagara, ni el ABUSIVO del alucin."},
+ {img:"./imagenes/dia9.png", gif:"", emoji:"🧦", msg:"Los detalles pequeños llenan el corazón."},
+ {img:"./imagenes/dia10.png", gif:"", emoji:"🎶", msg:"Canta un villancico, aunque desafines."},
+ {img:"./imagenes/dia11.png", gif:"", emoji:"❄️", msg:"No hay dos copos iguales, ni dos personas como tú, por eso se te pega el ALUCIN xD."},
+ {img:"./imagenes/dia12.png", gif:"", emoji:"🍫", msg:"Un chocolate caliente y buena compañía."},
+ {img:"./imagenes/dia13.png", gif:"", emoji:"📮", msg:"Proyecta esos futuros viajes, porque la aventura continua mas cargada que NUNCA."},
+ {img:"./imagenes/dia14.png", gif:"", emoji:"🧁", msg:"La felicidad se multiplica al compartirla, en especial con esas experiencias compartidas."},
+ {img:"./imagenes/dia15.png", gif:"", emoji:"🎄", msg:"Cada adorno guarda un recuerdo bonito."},
+ {img:"./imagenes/dia16.png", gif:"", emoji:"🧣", msg:"Los recuerdos, son momentos de la vida que nadie nos podra quitar, pero al alucin si lo podemos recortar xD por ABUSIVO."},
+ {img:"./imagenes/dia17.png", gif:"", emoji:"🤶", msg:"Como olvidar a tu pequeña replica y el momento en que la conociste."},
+ {img:"./imagenes/dia18.png", gif:"", emoji:"🍊", msg:"Agradece tres cosas buenas de este año."},
+ {img:"./imagenes/dia19.png", gif:"", emoji:"🛷", msg:"Disfruta el camino, no solo el destino."},
+ {img:"./imagenes/dia20.png", gif:"", emoji:"💌", msg:"Dile hoy a alguien cuánto lo quieres."},
+ {img:"./imagenes/dia21.png", gif:"", emoji:"🥂", msg:"Brindemos por lo vivido y por lo que viene."},
+ {img:"./imagenes/dia22.png", gif:"", emoji:"👼", msg:"La paz comienza en un corazón tranquilo."},
+ {img:"./imagenes/dia23.png", gif:"", emoji:"🌙", msg:"Mañana es Nochebuena: respira y disfruta."},
+ {img:"./imagenes/dia24.png", gif:"", emoji:"🌠", msg:"¡Feliz Nochebuena! Que la paz llene tu hogar."}
+];
+/* ========================================================== */
+
+const grid=document.getElementById('grid'),modal=document.getElementById('modal'),
+pic=document.getElementById('pic'),title=document.getElementById('title'),
+msg=document.getElementById('msg'),hint=document.getElementById('hint'),test=document.getElementById('test');
+let opened=new Set(), current=null, mode='img';
+const isVid=s=>/\.(mp4|webm|ogg)$/i.test(s||'');
+
+function unlocked(n){
+  if(test.checked) return true;
+  const d=new Date();
+  return d.getMonth()===11 && d.getDate()>=n;
+}
+function render(){
+  grid.innerHTML='';
+  days.forEach((d,i)=>{
+    const n=i+1, b=document.createElement('div');
+    b.className='door'+(opened.has(n)?' open':'')+(unlocked(n)?'':' locked');
+    b.innerHTML=opened.has(n)?'<small>'+n+'</small><span class="em">'+d.emoji+'</span>':n;
+    b.onclick=()=>openDoor(n);
+    grid.appendChild(b);
+  });
+}
+/* Dibuja foto, GIF o video: el cuadro se adapta a su tamaño */
+function paint(){
+  const d=days[current-1];
+  const src = mode==='gif' ? d.gif : d.img;
+  const video = mode==='gif' && isVid(src);
+  if(video){
+    pic.innerHTML='<video src="'+src+'" autoplay loop playsinline controls></video>';
+  }else if(src){
+    pic.innerHTML='<img src="'+src+'" alt="Día '+current+'">';
+    pic.firstChild.onerror=()=>{pic.textContent=d.emoji;};
+  }else{
+    pic.textContent=d.emoji;
+  }
+  pic.classList.toggle('clickable', !!d.gif);
+  hint.style.display = d.gif ? 'block' : 'none';
+  hint.style.cursor = video ? 'pointer' : 'default';
+  hint.textContent = video ? '⬅ Toca aquí para volver a la foto'
+                   : mode==='gif' ? 'Toca la imagen para volver a la foto'
+                   : (isVid(d.gif) ? 'Toca la imagen para ver el video 🎬' : 'Toca la imagen para ver el GIF 🎬');
+}
+function openDoor(n){
+  if(!unlocked(n)){alert('Todavía no es el día '+n+' de diciembre 🎁');return;}
+  opened.add(n); current=n; mode='img';
+  title.textContent='Día '+n;
+  msg.textContent=days[n-1].msg;
+  paint();
+  modal.classList.add('show'); render();
+}
+/* Clic en la imagen: alterna entre foto y GIF/video */
+function toggleMedia(){
+  const d=days[current-1];
+  if(!d.gif) return;
+  if(mode==='img'){
+    if(isVid(d.gif)){ mode='gif'; paint(); return; }
+    const t=new Image();
+    t.onload=()=>{mode='gif';paint();};
+    t.onerror=()=>{hint.textContent='No se encontró el GIF 😢 (revisa la ruta)';};
+    t.src=d.gif;
+  }else{
+    mode='img'; paint();
+  }
+}
+pic.onclick=e=>{ if(e.target.tagName==='VIDEO') return; toggleMedia(); };
+hint.onclick=()=>{ if(mode==='gif') toggleMedia(); };
+
+/* Al cerrar, se detiene el video */
+function closeModal(){ modal.classList.remove('show'); pic.innerHTML=''; }
+document.getElementById('close').onclick=closeModal;
+modal.onclick=e=>{ if(e.target===modal) closeModal(); };
+document.getElementById('reset').onclick=()=>{opened.clear();render();};
+test.onchange=render;
+render();
+
+/* Nieve */
+const c=document.getElementById('snow'),x=c.getContext('2d');let flakes=[];
+function size(){c.width=innerWidth;c.height=innerHeight;}
+size();addEventListener('resize',size);
+for(let i=0;i<70;i++)flakes.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*3+1,s:Math.random()+.4,d:Math.random()*6});
+(function loop(){
+  x.clearRect(0,0,c.width,c.height);x.fillStyle='rgba(255,255,255,.85)';
+  flakes.forEach(f=>{f.y+=f.s;f.d+=.02;f.x+=Math.sin(f.d)*.5;
+    if(f.y>c.height){f.y=-5;f.x=Math.random()*c.width;}
+    x.beginPath();x.arc(f.x,f.y,f.r,0,7);x.fill();});
+  requestAnimationFrame(loop);
+})();
+/* ===== MÚSICA DE FONDO ===== */
+const MUSICA_ARCHIVO = "";   /* opcional: "./imagenes/musica.mp3" para usar tu propia canción */
+const btnMusic=document.getElementById('music');
+const BEAT=.55;
+let wantMusic=false, isOn=false, actx=null, master=null, nextT=0, idx=0, mp3=null;
+/* [nota MIDI, duración en pulsos]; null = silencio */
+const song=[[62,1],[67,1],[67,.5],[69,.5],[67,.5],[66,.5],[64,1],[64,1],[64,1],
+[69,1],[69,.5],[71,.5],[69,.5],[67,.5],[66,1],[62,1],[62,1],[71,1],[71,.5],[72,.5],
+[71,.5],[69,.5],[67,1],[64,1],[62,.5],[62,.5],[64,1],[69,1],[66,1],[67,3],[null,1]];
+
+function tone(m,t,d){
+  const f=440*Math.pow(2,(m-69)/12), end=t+Math.max(d,.4)+.8;
+  [[f,.35,'triangle'],[f*2,.12,'sine']].forEach(([fr,v,ty])=>{
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type=ty; o.frequency.value=fr;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(v,t+.01);
+    g.gain.exponentialRampToValueAtTime(.0001,end);
+    o.connect(g); g.connect(master); o.start(t); o.stop(end+.1);
+  });
+}
+function tick(){
+  while(nextT<actx.currentTime+1){
+    const [m,b]=song[idx], d=b*BEAT;
+    if(m!==null) tone(m,nextT,d);
+    nextT+=d; idx=(idx+1)%song.length;
+  }
+}
+function startMusic(){
+  if(MUSICA_ARCHIVO){
+    if(!mp3){mp3=new Audio(MUSICA_ARCHIVO);mp3.loop=true;mp3.volume=.4;}
+    mp3.play().catch(()=>{}); return;
+  }
+  if(!actx){
+    actx=new (window.AudioContext||window.webkitAudioContext)();
+    master=actx.createGain(); master.gain.value=.5; master.connect(actx.destination);
+    nextT=actx.currentTime+.1; setInterval(tick,250);
+  }
+  actx.resume();
+}
+function stopMusic(){ if(mp3) mp3.pause(); if(actx) actx.suspend(); }
+function setMusic(v){ wantMusic=v; btnMusic.textContent=v?'🔊 Música':'🔇 Música'; }
+
+/* La música se pausa mientras suena el video y vuelve al terminar o cerrar */
+function sync(){
+  const vid=document.querySelector('video');
+  const should=wantMusic && !(vid && !vid.paused);
+  if(should!==isOn){ isOn=should; should?startMusic():stopMusic(); }
+}
+setInterval(sync,400);
+btnMusic.onclick=()=>{ setMusic(!wantMusic); sync(); };
+/* Arranca sola con el primer clic en la página */
+document.addEventListener('click',e=>{
+  if(e.target.closest('#music')) return;
+  setMusic(true); sync();
+},{once:true});
+</script>
+</body>
+</html>
